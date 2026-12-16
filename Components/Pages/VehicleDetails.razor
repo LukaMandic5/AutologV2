@@ -1,0 +1,145 @@
+@page "/vehicles/{Id:int}"
+@inject IDbContextFactory<AppDbContext> Factory
+@inject VehicleTrackerService Tracker
+
+<PageTitle>@(_vehicle?.Name ?? "Vozilo") - AutoLog</PageTitle>
+
+<MudStack Row="true" Spacing="1" Class="mb-3">
+    <MudLink Href="/">Pregled</MudLink>
+    <MudText>/</MudText>
+    <MudLink Href="/vehicles">Vozila</MudLink>
+    <MudText>/</MudText>
+    <MudText>@(_vehicle?.Name ?? "...")</MudText>
+</MudStack>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_vehicle is null)
+{
+    <MudAlert Severity="Severity.Warning">
+        Vozilo nije pronađeno. <MudLink Href="/vehicles">Nazad na listu vozila</MudLink>.
+    </MudAlert>
+}
+else
+{
+    var status = Tracker.GetServiceStatus(_vehicle);
+    var kmLeft = Tracker.GetKmUntilNextService(_vehicle);
+    var daysLeft = Tracker.GetDaysUntilRegistrationExpiry(_vehicle);
+
+    <MudText Typo="Typo.h4" Class="mb-1">@_vehicle.Name</MudText>
+    <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="mb-4">@_vehicle.LicensePlate</MudText>
+
+    <MudGrid Class="mb-2">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Trenutna kilometraža</MudText>
+                <MudText Typo="Typo.h5">@_vehicle.CurrentMileage.ToString("N0") km</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Do sledećeg servisa</MudText>
+                <MudText Typo="Typo.h5">@kmLeft.ToString("N0") km</MudText>
+                <MudChip T="string" Size="Size.Small" Color="@UiHelpers.StatusColor(status)">@status</MudChip>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Registracija ističe</MudText>
+                <MudText Typo="Typo.h5">@_vehicle.RegistrationExpiry.ToString("dd.MM.yyyy.")</MudText>
+                <MudChip T="string" Size="Size.Small" Color="@UiHelpers.RegistrationColor(daysLeft)">za @daysLeft dana</MudChip>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Ukupno uloženo</MudText>
+                <MudText Typo="Typo.h5">@((_vehicle.ServiceRecords.Sum(s => s.Cost) + _vehicle.Expenses.Sum(e => e.Amount)).ToString("N0")) RSD</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mt-2">
+        <MudItem xs="12" md="8">
+            <MudText Typo="Typo.h6" Class="mb-2">
+                Servisi (<MudLink Href="/services">dodaj / izmeni</MudLink>)
+            </MudText>
+            @if (_vehicle.ServiceRecords.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Nema servisa za ovo vozilo.</MudAlert>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Hover="true" Striped="true" Class="mb-4">
+                    <thead>
+                        <tr><th>Datum</th><th>Vrsta servisa</th><th>Kilometraža</th><th>Cena</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _vehicle.ServiceRecords.OrderByDescending(x => x.ServiceDate))
+                        {
+                            <tr>
+                                <td>@r.ServiceDate.ToString("dd.MM.yyyy.")</td>
+                                <td>@r.ServiceType</td>
+                                <td>@r.Mileage.ToString("N0") km</td>
+                                <td>@r.Cost.ToString("N0") RSD</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+
+            <MudText Typo="Typo.h6" Class="mb-2">
+                Troškovi (<MudLink Href="/expenses">dodaj / izmeni</MudLink>)
+            </MudText>
+            @if (_vehicle.Expenses.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Nema troškova za ovo vozilo.</MudAlert>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Hover="true" Striped="true">
+                    <thead>
+                        <tr><th>Datum</th><th>Kategorija</th><th>Opis</th><th>Iznos</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in _vehicle.Expenses.OrderByDescending(x => x.ExpenseDate))
+                        {
+                            <tr>
+                                <td>@e.ExpenseDate.ToString("dd.MM.yyyy.")</td>
+                                <td>@e.Category</td>
+                                <td>@e.Description</td>
+                                <td>@e.Amount.ToString("N0") RSD</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-2">Troškovi po kategorijama</MudText>
+                <CategoryDonut VehicleId="_vehicle.Id" />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool _loading = true;
+    private Vehicle? _vehicle;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        await using var db = await Factory.CreateDbContextAsync();
+        _vehicle = await db.Vehicles
+            .AsNoTracking()
+            .Include(v => v.ServiceRecords)
+            .Include(v => v.Expenses)
+            .FirstOrDefaultAsync(v => v.Id == Id);
+        _loading = false;
+    }
+}

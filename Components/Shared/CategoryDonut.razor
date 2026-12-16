@@ -1,0 +1,31 @@
+@inject StatsService Stats
+
+@if (_totals.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Dense="true">Nema troškova za prikaz.</MudAlert>
+}
+else
+{
+    <MudChart ChartType="ChartType.Donut" InputData="_data" InputLabels="_labels" Width="280px" Height="280px" />
+    <MudStack Spacing="0" Class="mt-2">
+        @foreach (var t in _totals)
+        {
+            <MudText Typo="Typo.body2">@t.Category: <b>@t.Total.ToString("N0") RSD</b></MudText>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter] public int? VehicleId { get; set; }
+
+    private List<CategoryTotal> _totals = new();
+    private double[] _data = Array.Empty<double>();
+    private string[] _labels = Array.Empty<string>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _totals = await Stats.GetCategoryTotalsAsync(VehicleId);
+        _data = _totals.Select(t => (double)t.Total).ToArray();
+        _labels = _totals.Select(t => t.Category).ToArray();
+    }
+}

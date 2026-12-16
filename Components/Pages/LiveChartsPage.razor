@@ -1,0 +1,101 @@
+@page "/live-charts"
+@implements IDisposable
+@inject LiveChartImageService Images
+
+<PageTitle>LiveCharts - AutoLog</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-2">LiveCharts – grafici uživo</MudText>
+<MudText Class="mb-4">
+    Grafike crta biblioteka LiveCharts2 na serveru i osvežava ih na svakih 5 sekundi.
+    Dodaj trošak ili servis u drugom tabu pa gledaj kako se grafik menja.
+</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudSwitch T="bool" @bind-Value="_auto" Color="Color.Primary" Label="Automatsko osvežavanje (5 s)" />
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync">Osveži sada</MudButton>
+    <MudText Typo="Typo.caption">Poslednje osvežavanje: @_lastRefresh.ToString("HH:mm:ss")</MudText>
+</MudStack>
+
+<MudGrid>
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-4" Outlined="true">
+            <MudText Typo="Typo.h6" Class="mb-2">Troškovi i servisi po mesecima</MudText>
+            @if (_columnChart is null)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else
+            {
+                <img src="@_columnChart" alt="Grafik troškova i servisa po mesecima" style="max-width:100%;height:auto" />
+            }
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-4" Outlined="true">
+            <MudText Typo="Typo.h6" Class="mb-2">Troškovi po kategorijama</MudText>
+            @if (_pieChart is null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Nema troškova za prikaz.</MudAlert>
+            }
+            else
+            {
+                <img src="@_pieChart" alt="Grafik troškova po kategorijama" style="max-width:100%;height:auto" />
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private string? _columnChart;
+    private string? _pieChart;
+    private DateTime _lastRefresh = DateTime.Now;
+    private bool _auto = true;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = RunTimerAsync();
+        }
+    }
+
+    private async Task RunTimerAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                if (_auto)
+                {
+                    await InvokeAsync(RefreshAsync);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // komponenta je zatvorena
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _columnChart = await Task.Run(() => Images.MonthlyColumnChartAsync());
+            _pieChart = await Task.Run(() => Images.CategoryPieChartAsync());
+            _lastRefresh = DateTime.Now;
+        }
+        catch (Exception)
+        {
+            // ako jedno osvežavanje padne, ostaje prethodna slika; sledeći tik pokušava ponovo
+        }
+
+        StateHasChanged();
+    }
+
+    public void Dispose() => _cts.Cancel();
+}

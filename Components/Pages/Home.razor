@@ -1,0 +1,124 @@
+@page "/"
+@inject IDbContextFactory<AppDbContext> Factory
+@inject VehicleTrackerService Tracker
+
+<PageTitle>Pregled - AutoLog</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">AutoLog – evidencija održavanja i troškova vozila</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else
+{
+    <MudGrid Class="mb-2">
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Broj vozila</MudText>
+                <MudText Typo="Typo.h4">@_rows.Count</MudText>
+                <MudLink Href="/vehicles">Upravljaj vozilima</MudLink>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Ukupni troškovi (gorivo / ostalo)</MudText>
+                <MudText Typo="Typo.h4">@_totalExpenses.ToString("N0") RSD</MudText>
+                <MudLink Href="/expenses">Pogledaj troškove</MudLink>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Ukupno uloženo u servise</MudText>
+                <MudText Typo="Typo.h4">@_totalServices.ToString("N0") RSD</MudText>
+                <MudLink Href="/services">Pogledaj servise</MudLink>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudText Typo="Typo.h6" Class="mt-4 mb-2">Status vozila i podsetnici</MudText>
+
+    @if (_rows.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">
+            Još nema unetih vozila. Idi na stranicu <MudLink Href="/vehicles">Vozila</MudLink> i dodaj prvo vozilo.
+        </MudAlert>
+    }
+    else
+    {
+        <MudDataGrid T="VehicleStatusRow" Items="_rows" SortMode="SortMode.Multiple"
+                     Dense="true" Hover="true" Striped="true" RowsPerPage="5">
+            <Columns>
+                <TemplateColumn Title="Vozilo" SortBy="@(x => x.Name)">
+                    <CellTemplate>
+                        <MudLink Href="@($"/vehicles/{context.Item.Id}")">@context.Item.Name</MudLink>
+                    </CellTemplate>
+                </TemplateColumn>
+                <PropertyColumn Property="x => x.LicensePlate" Title="Registracija" />
+                <PropertyColumn Property="x => x.CurrentMileage" Title="Trenutna km" Format="N0" />
+                <PropertyColumn Property="x => x.KmLeft" Title="Do sledećeg servisa (km)" Format="N0" />
+                <TemplateColumn Title="Registracija ističe za" SortBy="@(x => x.DaysLeft)">
+                    <CellTemplate>
+                        <MudChip T="string" Size="Size.Small" Color="@UiHelpers.RegistrationColor(context.Item.DaysLeft)">
+                            @context.Item.DaysLeft dana
+                        </MudChip>
+                    </CellTemplate>
+                </TemplateColumn>
+                <TemplateColumn Title="Status" SortBy="@(x => x.Status)">
+                    <CellTemplate>
+                        <MudChip T="string" Size="Size.Small" Color="@UiHelpers.StatusColor(context.Item.Status)">
+                            @context.Item.Status
+                        </MudChip>
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="VehicleStatusRow" />
+            </PagerContent>
+        </MudDataGrid>
+    }
+
+    <MudGrid Class="mt-4">
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-2">Troškovi i servisi po mesecima</MudText>
+                <MonthlyBar />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.h6" Class="mb-2">Troškovi po kategorijama</MudText>
+                <CategoryDonut />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private bool _loading = true;
+    private List<VehicleStatusRow> _rows = new();
+    private decimal _totalExpenses;
+    private decimal _totalServices;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var vehicles = await db.Vehicles.AsNoTracking().OrderBy(v => v.Name).ToListAsync();
+        var expenses = await db.Expenses.AsNoTracking().ToListAsync();
+        var services = await db.ServiceRecords.AsNoTracking().ToListAsync();
+
+        _totalExpenses = expenses.Sum(e => e.Amount);
+        _totalServices = services.Sum(s => s.Cost);
+
+        _rows = vehicles.Select(v => new VehicleStatusRow(
+            v.Id,
+            v.Name,
+            v.LicensePlate,
+            v.CurrentMileage,
+            Tracker.GetKmUntilNextService(v),
+            Tracker.GetDaysUntilRegistrationExpiry(v),
+            Tracker.GetServiceStatus(v))).ToList();
+
+        _loading = false;
+    }
+}

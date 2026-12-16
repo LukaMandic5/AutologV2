@@ -1,0 +1,42 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Nav
+
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" />
+        <MudText Typo="Typo.h6" Class="ml-2">AutoLog</MudText>
+        <MudSpacer />
+        <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Login"
+                   OnClick="@(() => Nav.NavigateTo("/Identity/Account/Login", forceLoad: true))">Prijava</MudButton>
+        <MudButton Color="Color.Inherit"
+                   OnClick="@(() => Nav.NavigateTo("/Identity/Account/Register", forceLoad: true))">Registracija</MudButton>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen" Elevation="2">
+        <MudNavMenu>
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Pregled</MudNavLink>
+            <MudNavLink Href="/vehicles" Icon="@Icons.Material.Filled.DirectionsCar">Vozila</MudNavLink>
+            <MudNavLink Href="/services" Icon="@Icons.Material.Filled.Build">Servisi</MudNavLink>
+            <MudNavLink Href="/expenses" Icon="@Icons.Material.Filled.Payments">Troškovi</MudNavLink>
+            <MudNavLink Href="/charts" Icon="@Icons.Material.Filled.BarChart">Grafici</MudNavLink>
+            <MudNavLink Href="/live-charts" Icon="@Icons.Material.Filled.Timeline">LiveCharts</MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="my-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+}

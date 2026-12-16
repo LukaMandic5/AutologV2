@@ -1,0 +1,237 @@
+@page "/expenses"
+@inject IDbContextFactory<AppDbContext> Factory
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Troškovi - AutoLog</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Evidencija troškova</MudText>
+
+<MudPaper Class="pa-4 mb-4" Outlined="true">
+    <MudText Typo="Typo.h6" Class="mb-3">
+        @(_form.Id == 0 ? "Dodaj trošak" : "Izmena troška (ispravka pogrešnog unosa)")
+    </MudText>
+    <EditForm Model="_form" OnValidSubmit="SaveAsync">
+        <DataAnnotationsValidator />
+
+        <VehiclePicker Vehicles="_vehicles" @bind-SelectedId="_form.VehicleId" />
+
+        <MudGrid Class="mt-1">
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="string" @bind-Value="_form.Category" Label="Kategorija" Variant="Variant.Outlined">
+                    @foreach (var c in Categories)
+                    {
+                        <MudSelectItem Value="@c">@c</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudNumericField @bind-Value="_form.Amount" For="@(() => _form.Amount)" Label="Iznos (RSD)"
+                                 Variant="Variant.Outlined" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudDatePicker @bind-Date="_date" Label="Datum" Variant="Variant.Outlined" DateFormat="dd.MM.yyyy" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField @bind-Value="_form.Description" For="@(() => _form.Description)" Label="Opis"
+                              Placeholder="npr. Pun rezervoar" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Save">
+                    @(_form.Id == 0 ? "Sačuvaj trošak" : "Sačuvaj izmene")
+                </MudButton>
+                @if (_form.Id != 0)
+                {
+                    <MudButton Variant="Variant.Outlined" Class="ml-2" OnClick="CancelEdit">Otkaži izmenu</MudButton>
+                }
+            </MudItem>
+        </MudGrid>
+    </EditForm>
+</MudPaper>
+
+@if (_toDelete != null)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
+        Obrisati trošak „@_toDelete.Category“ od @_toDelete.Amount.ToString("N0") RSD?
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Inherit" Class="ml-4"
+                   OnClick="ConfirmDeleteAsync">Da, obriši</MudButton>
+        <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="CancelDelete">Otkaži</MudButton>
+    </MudAlert>
+}
+
+<MudPaper Class="pa-3 mb-3" Outlined="true">
+    <MudGrid Class="align-center">
+        <MudItem xs="12" sm="4" md="3">
+            <MudSelect T="string" @bind-Value="_filterCategory" Label="Filter kategorije" Variant="Variant.Outlined" Dense="true">
+                <MudSelectItem Value="@("Sve")">Sve</MudSelectItem>
+                @foreach (var c in Categories)
+                {
+                    <MudSelectItem Value="@c">@c</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="4" md="5">
+            <MudTextField @bind-Value="_search" Placeholder="Pretraga (opis, vozilo)..." Immediate="true" Clearable="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+        </MudItem>
+        <MudItem xs="12" sm="4" md="4">
+            <MudText Typo="Typo.subtitle1">Ukupno: <b>@FilteredTotal.ToString("N0") RSD</b></MudText>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudDataGrid T="Expense" Items="FilteredItems" SortMode="SortMode.Multiple"
+             Filterable="true" FilterMode="DataGridFilterMode.ColumnFilterMenu"
+             Dense="true" Hover="true" Striped="true" RowsPerPage="10">
+    <Columns>
+        <PropertyColumn Property="x => x.ExpenseDate" Title="Datum" Format="dd.MM.yyyy." />
+        <TemplateColumn Title="Vozilo" SortBy="@(x => x.Vehicle!.Name)" Filterable="false">
+            <CellTemplate>
+                <MudLink Href="@($"/vehicles/{context.Item.VehicleId}")">@context.Item.Vehicle?.Name</MudLink>
+            </CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.Category" Title="Kategorija" />
+        <PropertyColumn Property="x => x.Description" Title="Opis" />
+        <PropertyColumn Property="x => x.Amount" Title="Iznos (RSD)" Format="N0" />
+        <TemplateColumn Title="Akcija" Sortable="false" Filterable="false">
+            <CellTemplate>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                               OnClick="@(() => StartEditAsync(context.Item))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                               OnClick="@(() => AskDelete(context.Item))" />
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="Expense" PageSizeOptions="new int[] { 5, 10, 25 }" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private static readonly string[] Categories = { "Gorivo", "Registracija", "Delovi", "Pranje", "Ostalo" };
+
+    private List<Vehicle> _vehicles = new();
+    private List<Expense> _expenses = new();
+    private Expense _form = new();
+    private DateTime? _date = DateTime.Today;
+    private Expense? _toDelete;
+    private string _search = string.Empty;
+    private string _filterCategory = "Sve";
+
+    private List<Expense> FilteredItems => _expenses
+        .Where(e => _filterCategory == "Sve" || e.Category == _filterCategory)
+        .Where(e => string.IsNullOrWhiteSpace(_search)
+            || (e.Description?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (e.Vehicle?.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
+        .ToList();
+
+    private decimal FilteredTotal => FilteredItems.Sum(e => e.Amount);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _vehicles = await db.Vehicles.AsNoTracking().OrderBy(v => v.Name).ToListAsync();
+        _expenses = await db.Expenses.AsNoTracking()
+            .Include(e => e.Vehicle)
+            .OrderByDescending(e => e.ExpenseDate)
+            .ToListAsync();
+
+        if (_form.Id == 0 && _form.VehicleId == 0)
+        {
+            _form.VehicleId = _vehicles.FirstOrDefault()?.Id ?? 0;
+        }
+    }
+
+    private void ResetForm()
+    {
+        _form = new Expense { VehicleId = _vehicles.FirstOrDefault()?.Id ?? 0 };
+        _date = DateTime.Today;
+    }
+
+    private async Task StartEditAsync(Expense e)
+    {
+        _form = new Expense
+        {
+            Id = e.Id,
+            VehicleId = e.VehicleId,
+            Category = e.Category,
+            Amount = e.Amount,
+            Description = e.Description
+        };
+        _date = e.ExpenseDate;
+        await JS.InvokeVoidAsync("scrollTo", 0, 0);
+    }
+
+    private void CancelEdit() => ResetForm();
+
+    private async Task SaveAsync()
+    {
+        if (_form.VehicleId == 0)
+        {
+            Snackbar.Add("Izaberite vozilo iz liste.", Severity.Warning);
+            return;
+        }
+
+        await using var db = await Factory.CreateDbContextAsync();
+
+        Expense expense;
+        if (_form.Id == 0)
+        {
+            expense = new Expense();
+            db.Expenses.Add(expense);
+        }
+        else
+        {
+            var existing = await db.Expenses.FindAsync(_form.Id);
+            if (existing is null)
+            {
+                Snackbar.Add("Trošak više ne postoji.", Severity.Error);
+                ResetForm();
+                await LoadAsync();
+                return;
+            }
+
+            expense = existing;
+        }
+
+        expense.VehicleId = _form.VehicleId;
+        expense.Category = _form.Category;
+        expense.ExpenseDate = (_date ?? DateTime.Today).Date;
+        expense.Amount = _form.Amount;
+        expense.Description = _form.Description;
+
+        await db.SaveChangesAsync();
+        Snackbar.Add(_form.Id == 0 ? "Trošak je sačuvan." : "Izmene su sačuvane.", Severity.Success);
+
+        ResetForm();
+        await LoadAsync();
+    }
+
+    private void AskDelete(Expense e) => _toDelete = e;
+
+    private void CancelDelete() => _toDelete = null;
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_toDelete is null)
+        {
+            return;
+        }
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var expense = await db.Expenses.FindAsync(_toDelete.Id);
+        if (expense != null)
+        {
+            db.Expenses.Remove(expense);
+            await db.SaveChangesAsync();
+            Snackbar.Add("Trošak je obrisan.", Severity.Info);
+        }
+
+        _toDelete = null;
+        await LoadAsync();
+    }
+}

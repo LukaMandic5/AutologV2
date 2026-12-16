@@ -1,0 +1,215 @@
+@page "/vehicles"
+@inject IDbContextFactory<AppDbContext> Factory
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Vozila - AutoLog</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Vozila</MudText>
+
+<MudPaper Class="pa-4 mb-4" Outlined="true">
+    <MudText Typo="Typo.h6" Class="mb-3">
+        @(_form.Id == 0 ? "Dodaj novo vozilo" : $"Izmena vozila: {_form.Name}")
+    </MudText>
+    <EditForm Model="_form" OnValidSubmit="SaveAsync">
+        <DataAnnotationsValidator />
+        <MudGrid>
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField @bind-Value="_form.Name" For="@(() => _form.Name)" Label="Vozilo"
+                              Placeholder="npr. Audi A3 1.6 TDI" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField @bind-Value="_form.LicensePlate" For="@(() => _form.LicensePlate)" Label="Registracija"
+                              Placeholder="NS-123-AB" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudNumericField @bind-Value="_form.CurrentMileage" For="@(() => _form.CurrentMileage)"
+                                 Label="Trenutna km" Variant="Variant.Outlined" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudNumericField @bind-Value="_form.LastServiceMileage" For="@(() => _form.LastServiceMileage)"
+                                 Label="Poslednji servis (km)" Variant="Variant.Outlined" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudNumericField @bind-Value="_form.ServiceIntervalKm" For="@(() => _form.ServiceIntervalKm)"
+                                 Label="Interval servisa (km)" Variant="Variant.Outlined" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudDatePicker @bind-Date="_regDate" Label="Registracija važi do" Variant="Variant.Outlined"
+                               DateFormat="dd.MM.yyyy" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Save">
+                    @(_form.Id == 0 ? "Sačuvaj vozilo" : "Sačuvaj izmene")
+                </MudButton>
+                @if (_form.Id != 0)
+                {
+                    <MudButton Variant="Variant.Outlined" Class="ml-2" OnClick="CancelEdit">Otkaži izmenu</MudButton>
+                }
+            </MudItem>
+        </MudGrid>
+    </EditForm>
+</MudPaper>
+
+@if (_toDelete != null)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
+        Obrisati vozilo „@_toDelete.Name“? Biće obrisani i svi njegovi servisi i troškovi.
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Inherit" Class="ml-4"
+                   OnClick="ConfirmDeleteAsync">Da, obriši</MudButton>
+        <MudButton Size="Size.Small" Color="Color.Inherit" OnClick="CancelDelete">Otkaži</MudButton>
+    </MudAlert>
+}
+
+<MudDataGrid T="Vehicle" Items="_vehicles" SortMode="SortMode.Multiple"
+             Filterable="true" FilterMode="DataGridFilterMode.ColumnFilterMenu"
+             QuickFilter="_quickFilter" Dense="true" Hover="true" Striped="true" RowsPerPage="5">
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">Lista vozila</MudText>
+        <MudSpacer />
+        <MudTextField @bind-Value="_search" Placeholder="Pretraga..." Immediate="true" Clearable="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Class="mt-0" />
+    </ToolBarContent>
+    <Columns>
+        <TemplateColumn Title="Vozilo" SortBy="@(x => x.Name)" Filterable="false">
+            <CellTemplate>
+                <MudLink Href="@($"/vehicles/{context.Item.Id}")">@context.Item.Name</MudLink>
+            </CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.LicensePlate" Title="Registracija" />
+        <PropertyColumn Property="x => x.CurrentMileage" Title="Trenutna km" Format="N0" />
+        <PropertyColumn Property="x => x.LastServiceMileage" Title="Poslednji servis (km)" Format="N0" />
+        <PropertyColumn Property="x => x.ServiceIntervalKm" Title="Interval (km)" Format="N0" />
+        <PropertyColumn Property="x => x.RegistrationExpiry" Title="Registracija do" Format="dd.MM.yyyy." />
+        <TemplateColumn Title="Akcija" Sortable="false" Filterable="false">
+            <CellTemplate>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                               OnClick="@(() => StartEditAsync(context.Item))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                               OnClick="@(() => AskDelete(context.Item))" />
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="Vehicle" PageSizeOptions="new int[] { 5, 10, 25 }" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private List<Vehicle> _vehicles = new();
+    private Vehicle _form = new();
+    private DateTime? _regDate = DateTime.Today.AddMonths(6);
+    private Vehicle? _toDelete;
+    private string _search = string.Empty;
+
+    private Func<Vehicle, bool> _quickFilter => v =>
+    {
+        if (string.IsNullOrWhiteSpace(_search))
+        {
+            return true;
+        }
+
+        return v.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || v.LicensePlate.Contains(_search, StringComparison.OrdinalIgnoreCase);
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        _vehicles = await db.Vehicles.AsNoTracking().OrderBy(v => v.Name).ToListAsync();
+    }
+
+    private void ResetForm()
+    {
+        _form = new Vehicle();
+        _regDate = DateTime.Today.AddMonths(6);
+    }
+
+    private async Task StartEditAsync(Vehicle v)
+    {
+        _form = new Vehicle
+        {
+            Id = v.Id,
+            Name = v.Name,
+            LicensePlate = v.LicensePlate,
+            CurrentMileage = v.CurrentMileage,
+            ServiceIntervalKm = v.ServiceIntervalKm,
+            LastServiceMileage = v.LastServiceMileage
+        };
+        _regDate = v.RegistrationExpiry;
+        await JS.InvokeVoidAsync("scrollTo", 0, 0);
+    }
+
+    private void CancelEdit() => ResetForm();
+
+    private async Task SaveAsync()
+    {
+        var expiry = (_regDate ?? DateTime.Today).Date;
+
+        await using var db = await Factory.CreateDbContextAsync();
+        if (_form.Id == 0)
+        {
+            db.Vehicles.Add(new Vehicle
+            {
+                Name = _form.Name,
+                LicensePlate = _form.LicensePlate,
+                CurrentMileage = _form.CurrentMileage,
+                ServiceIntervalKm = _form.ServiceIntervalKm,
+                LastServiceMileage = _form.LastServiceMileage,
+                RegistrationExpiry = expiry
+            });
+            Snackbar.Add("Vozilo je dodato.", Severity.Success);
+        }
+        else
+        {
+            var existing = await db.Vehicles.FindAsync(_form.Id);
+            if (existing is null)
+            {
+                Snackbar.Add("Vozilo više ne postoji.", Severity.Error);
+                ResetForm();
+                await LoadAsync();
+                return;
+            }
+
+            existing.Name = _form.Name;
+            existing.LicensePlate = _form.LicensePlate;
+            existing.CurrentMileage = _form.CurrentMileage;
+            existing.ServiceIntervalKm = _form.ServiceIntervalKm;
+            existing.LastServiceMileage = _form.LastServiceMileage;
+            existing.RegistrationExpiry = expiry;
+            Snackbar.Add("Izmene su sačuvane.", Severity.Success);
+        }
+
+        await db.SaveChangesAsync();
+        ResetForm();
+        await LoadAsync();
+    }
+
+    private void AskDelete(Vehicle v) => _toDelete = v;
+
+    private void CancelDelete() => _toDelete = null;
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_toDelete is null)
+        {
+            return;
+        }
+
+        await using var db = await Factory.CreateDbContextAsync();
+        var vehicle = await db.Vehicles.FindAsync(_toDelete.Id);
+        if (vehicle != null)
+        {
+            db.Vehicles.Remove(vehicle);
+            await db.SaveChangesAsync();
+            Snackbar.Add("Vozilo je obrisano.", Severity.Info);
+        }
+
+        _toDelete = null;
+        await LoadAsync();
+    }
+}

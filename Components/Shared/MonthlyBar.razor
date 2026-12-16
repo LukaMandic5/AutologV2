@@ -1,0 +1,19 @@
+@inject StatsService Stats
+
+<MudChart ChartType="ChartType.Bar" ChartSeries="_series" XAxisLabels="_labels" Width="100%" Height="320px" />
+
+@code {
+    private List<ChartSeries> _series = new();
+    private string[] _labels = Array.Empty<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var months = await Stats.GetMonthlyTotalsAsync(6);
+        _labels = months.Select(m => m.Label).ToArray();
+        _series = new List<ChartSeries>
+        {
+            new ChartSeries { Name = "Troškovi", Data = months.Select(m => (double)m.Expenses).ToArray() },
+            new ChartSeries { Name = "Servisi", Data = months.Select(m => (double)m.Services).ToArray() }
+        };
+    }
+}

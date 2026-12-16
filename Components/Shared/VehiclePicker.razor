@@ -1,0 +1,48 @@
+@* Izbor vozila iz liste kartica (umesto padajućeg comboboxa). *@
+
+<MudText Typo="Typo.subtitle2" Class="mb-2">Vozilo</MudText>
+
+@if (Vehicles.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Dense="true">
+        Još nema vozila. <MudLink Href="/vehicles">Dodaj prvo vozilo</MudLink>.
+    </MudAlert>
+}
+else
+{
+    <MudGrid Spacing="2" Class="mb-2">
+        @foreach (var v in Vehicles)
+        {
+            var selected = v.Id == SelectedId;
+            <MudItem xs="12" sm="6" md="4" lg="3">
+                <div style="cursor:pointer" @onclick="@(() => PickAsync(v.Id))">
+                    <MudPaper Outlined="true" Elevation="@(selected ? 4 : 0)" Class="pa-3" Style="@BorderStyle(selected)">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+                            <MudIcon Icon="@(selected ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.DirectionsCar)"
+                                     Color="@(selected ? Color.Primary : Color.Default)" />
+                            <div>
+                                <MudText Typo="Typo.subtitle2">@v.Name</MudText>
+                                <MudText Typo="Typo.caption">@v.LicensePlate</MudText>
+                            </div>
+                        </MudStack>
+                    </MudPaper>
+                </div>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public List<Vehicle> Vehicles { get; set; } = new();
+    [Parameter] public int SelectedId { get; set; }
+    [Parameter] public EventCallback<int> SelectedIdChanged { get; set; }
+
+    private async Task PickAsync(int id)
+    {
+        SelectedId = id;
+        await SelectedIdChanged.InvokeAsync(id);
+    }
+
+    private static string BorderStyle(bool selected) =>
+        selected ? "border:2px solid var(--mud-palette-primary);" : "";
+}
