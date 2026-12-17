@@ -11,10 +11,19 @@
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" />
         <MudText Typo="Typo.h6" Class="ml-2">AutoLog</MudText>
         <MudSpacer />
-        <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Login"
-                   OnClick="@(() => Nav.NavigateTo("/Identity/Account/Login", forceLoad: true))">Prijava</MudButton>
-        <MudButton Color="Color.Inherit"
-                   OnClick="@(() => Nav.NavigateTo("/Identity/Account/Register", forceLoad: true))">Registracija</MudButton>
+        <AuthorizeView>
+            <Authorized>
+                <MudText Typo="Typo.body2" Class="mr-3">Zdravo, @context.User.Identity?.Name</MudText>
+                <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Logout"
+                           OnClick="@(() => Nav.NavigateTo("/Identity/Account/Logout", forceLoad: true))">Odjava</MudButton>
+            </Authorized>
+            <NotAuthorized>
+                <MudButton Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Login"
+                           OnClick="@(() => Nav.NavigateTo("/Identity/Account/Login", forceLoad: true))">Prijava</MudButton>
+                <MudButton Color="Color.Inherit"
+                           OnClick="@(() => Nav.NavigateTo("/Identity/Account/Register", forceLoad: true))">Registracija</MudButton>
+            </NotAuthorized>
+        </AuthorizeView>
     </MudAppBar>
 
     <MudDrawer @bind-Open="_drawerOpen" Elevation="2">

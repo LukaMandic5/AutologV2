@@ -30,7 +30,7 @@ builder.Services.AddRazorComponents()             // NOVO: Blazor Server
     .AddInteractiveServerComponents(options =>
         options.DetailedErrors = builder.Environment.IsDevelopment());
 builder.Services.AddMudServices();                // NOVO: MudBlazor servisi (Snackbar, Dialog...)
-
+builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<VehicleTrackerService>();
 builder.Services.AddScoped<StatsService>();           // NOVO: agregacije za grafike
 builder.Services.AddScoped<LiveChartImageService>();  // NOVO: LiveCharts2 grafici kao slika
